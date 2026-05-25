@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RL Maze Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0d14;
+    --bg2: #111520;
+    --bg3: #181d2c;
+    --border: rgba(100,120,255,0.15);
+    --border2: rgba(100,120,255,0.3);
+    --accent: #5b6fff;
+    --accent2: #ff5b8a;
+    --accent3: #5bffcb;
+    --text: #e8eaf6;
+    --text2: #8890b5;
+    --text3: #4a5280;
+    --mc-color: #5b6fff;
+    --td-color: #ff5b8a;
+    --cell: 76px;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* GRID BACKGROUND */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(91,111,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(91,111,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper { position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: 2rem 2rem 4rem; }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 2.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo { display: flex; flex-direction: column; gap: 4px; }
+  .logo-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  .logo h1 {
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--text) 0%, var(--accent) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .header-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent3);
+    border: 1px solid rgba(91,255,203,0.25);
+    padding: 6px 14px;
+    border-radius: 20px;
+    letter-spacing: 1px;
+  }
+
+  /* LAYOUT */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 420px 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  /* PANEL */
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .panel-header .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    flex-shrink: 0;
+  }
+  .panel-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text2);
+  }
+  .panel-body { padding: 1.25rem; }
+
+  /* MAZE */
+  .maze-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 1.5rem;
+  }
+  .maze-grid {
+    display: grid;
+    grid-template-columns: repeat(5, var(--cell));
+    grid-template-rows: repeat(5, var(--cell));
+    gap: 4px;
+    position: relative;
+  }
+  .cell {
+    width: var(--cell); height: var(--cell);
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg3);
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text3);
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .cell.start {
+    background: rgba(91,111,255,0.15);
+    border-color: rgba(91,111,255,0.5);
+    color: var(--accent);
+  }
+  .cell.goal {
+    background: rgba(91,255,203,0.12);
+    border-color: rgba(91,255,203,0.5);
+    color: var(--accent3);
+  }
+  .cell.obstacle {
+    background: rgba(255,50,50,0.08);
+    border-color: rgba(255,80,80,0.3);
+    color: rgba(255,80,80,0.5);
+  }
+  .cell.on-path {
+    background: rgba(91,111,255,0.08);
+    border-color: rgba(91,111,255,0.3);
+  }
+  .cell-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .cell .coord {
+    position: absolute;
+    bottom: 5px; right: 6px;
+    font-size: 8px;
+    color: var(--text3);
+    font-family: var(--mono);
+    opacity: 0.5;
+  }
+  .cell .arrow {
+    position: absolute;
+    top: 4px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 14px;
+    opacity: 0.6;
+  }
+  .cell .val {
+    position: absolute;
+    bottom: 4px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 8px;
+    color: var(--text2);
+    font-family: var(--mono);
+    white-space: nowrap;
+  }
+
+  /* AGENT */
+  .agent {
+    position: absolute;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 20px var(--accent), 0 0 40px rgba(91,111,255,0.4);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    z-index: 10;
+    transition: top 0.35s cubic-bezier(0.34,1.56,0.64,1), left 0.35s cubic-bezier(0.34,1.56,0.64,1);
+    pointer-events: none;
+  }
+
+  /* CONTROLS */
+  .controls { display: flex; flex-direction: column; gap: 1rem; }
+
+  .control-row { display: flex; flex-direction: column; gap: 6px; }
+  .control-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text3);
+  }
+
+  .method-tabs { display: flex; gap: 6px; }
+  .tab-btn {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text2);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { border-color: var(--border2); color: var(--text); }
+  .tab-btn.active-mc { border-color: var(--mc-color); color: var(--mc-color); background: rgba(91,111,255,0.08); }
+  .tab-btn.active-td { border-color: var(--td-color); color: var(--td-color); background: rgba(255,91,138,0.08); }
+  .tab-btn.active-both {
+    border-color: var(--accent3);
+    color: var(--accent3);
+    background: rgba(91,255,203,0.08);
+  }
+
+  .episode-row { display: flex; align-items: center; gap: 10px; }
+  .ep-slider {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--bg3);
+    outline: none;
+    cursor: pointer;
+  }
+  .ep-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    cursor: pointer;
+  }
+  .ep-val {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+    min-width: 40px;
+    text-align: right;
+  }
+
+  .speed-row { display: flex; align-items: center; gap: 10px; }
+  .speed-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text2);
+    min-width: 60px;
+  }
+  .speed-btns { display: flex; gap: 4px; }
+  .speed-btn {
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text2);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.1s;
+  }
+  .speed-btn:hover, .speed-btn.active {
+    border-color: var(--accent3);
+    color: var(--accent3);
+    background: rgba(91,255,203,0.08);
+  }
+
+  .btn-primary {
+    width: 100%;
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid var(--accent);
+    background: rgba(91,111,255,0.12);
+    color: var(--accent);
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+  .btn-primary:hover { background: rgba(91,111,255,0.22); box-shadow: 0 0 16px rgba(91,111,255,0.25); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-animate {
+    width: 100%;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(91,255,203,0.3);
+    background: rgba(91,255,203,0.07);
+    color: var(--accent3);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .btn-animate:hover { background: rgba(91,255,203,0.14); }
+  .btn-animate:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .btn-save {
+    width: 100%;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,91,138,0.3);
+    background: rgba(255,91,138,0.07);
+    color: var(--td-color);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .btn-save:hover { background: rgba(255,91,138,0.14); }
+  .btn-save:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* STATUS */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text2);
+    min-height: 36px;
+  }
+  .status-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text3);
+    flex-shrink: 0;
+    transition: background 0.3s;
+  }
+  .status-dot.loading { background: var(--accent); animation: pulse 1s infinite; }
+  .status-dot.done { background: var(--accent3); }
+  .status-dot.animating { background: var(--accent2); animation: pulse 0.5s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* STATS */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 0.75rem;
+  }
+  .stat-card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--text3);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .stat-val {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .stat-val.green { color: var(--accent3); }
+  .stat-val.pink { color: var(--td-color); }
+
+  /* LEGEND */
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 0.75rem; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text2); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+  /* RIGHT COLUMN */
+  .right-col { display: flex; flex-direction: column; gap: 1.5rem; }
+
+  /* CHARTS */
+  .chart-tabs { display: flex; gap: 6px; padding: 1rem 1.25rem 0; }
+  .chart-tab {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text2);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.1s;
+  }
+  .chart-tab.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(91,111,255,0.08);
+  }
+
+  .chart-area {
+    padding: 0.5rem 1.25rem 1.25rem;
+    height: 220px;
+    position: relative;
+  }
+  canvas { width: 100% !important; }
+
+  /* HEATMAP */
+  .heatmap-wrap {
+    display: flex;
+    gap: 1.5rem;
+    align-items: flex-start;
+    padding: 1.25rem;
+  }
+  .heatmap-side { flex: 1; }
+  .heatmap-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text3);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .heatmap-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .mini-maze {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+  }
+  .mini-cell {
+    aspect-ratio: 1;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.3s;
+  }
+  .mini-cell .mini-arrow {
+    font-size: 16px;
+    line-height: 1;
+  }
+  .mini-cell.mini-obstacle {
+    background: rgba(255,60,60,0.1);
+    border-color: rgba(255,60,60,0.25);
+  }
+  .mini-cell.mini-start {
+    background: rgba(91,111,255,0.18);
+    border-color: var(--mc-color);
+  }
+  .mini-cell.mini-goal {
+    background: rgba(91,255,203,0.18);
+    border-color: var(--accent3);
+  }
+
+  /* PATH TRAIL */
+  .cell.path-visited { background: rgba(91,111,255,0.05); }
+  .trail-dot {
+    position: absolute;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: rgba(91,111,255,0.5);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  /* LOADING OVERLAY */
+  .loading-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(10,13,20,0.85);
+    border-radius: 16px;
+    z-index: 20;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .loading-overlay.show { display: flex; }
+  .spinner {
+    width: 36px; height: 36px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-family: var(--mono); font-size: 12px; color: var(--text2); }
+  .loading-ep { font-family: var(--mono); font-size: 18px; color: var(--accent); font-weight: 700; }
+
+  /* NOTIFICATION */
+  .notif {
+    position: fixed;
+    bottom: 2rem; right: 2rem;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    z-index: 100;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all 0.3s;
+    max-width: 320px;
+  }
+  .notif.show { transform: translateY(0); opacity: 1; }
+  .notif.success { border-color: rgba(91,255,203,0.4); color: var(--accent3); }
+  .notif.error { border-color: rgba(255,91,138,0.4); color: var(--td-color); }
+
+  /* RESPONSIVE */
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+    :root { --cell: 60px; }
+    .heatmap-wrap { flex-direction: column; }
+  }
+
+  /* PATH STEP COUNTER */
+  .step-counter {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text3);
+    text-align: center;
+    margin-top: 8px;
+  }
+  .step-counter span { color: var(--accent); }
+
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 0.25rem 0;
+  }
+
+  .save-path {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text3);
+    padding: 6px 10px;
+    background: var(--bg3);
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    word-break: break-all;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <span class="logo-tag">Reinforcement Learning</span>
+      <h1>Maze Visualizer</h1>
+    </div>
+    <div class="header-badge">5×5 GRID · MC vs TD(0)</div>
+  </header>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+
+    <!-- LEFT: MAZE + CONTROLS -->
+    <div style="display:flex; flex-direction:column; gap:1.5rem;">
+
+      <!-- MAZE PANEL -->
+      <div class="panel" style="position:relative;">
+        <div class="panel-header">
+          <div class="dot"></div>
+          <span class="panel-title">Maze Environment</span>
+        </div>
+        <div class="maze-wrap">
+          <div class="maze-grid" id="mazeGrid">
+            <!-- cells injected by JS -->
+          </div>
+        </div>
+
+        <!-- LOADING OVERLAY -->
+        <div class="loading-overlay" id="loadingOverlay">
+          <div class="spinner"></div>
+          <div class="loading-ep" id="loadingEp">0</div>
+          <div class="loading-text" id="loadingText">Training agent...</div>
+        </div>
+
+        <div class="step-counter" id="stepCounter" style="padding-bottom:12px;">
+          Step <span id="stepNum">—</span> of <span id="stepTotal">—</span>
+        </div>
+      </div>
+
+      <!-- LEGEND -->
+      <div style="padding: 0 0.5rem;">
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(91,111,255,0.5);border:1px solid var(--mc-color)"></div>Start / Path</div>
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(91,255,203,0.5);border:1px solid var(--accent3)"></div>Goal</div>
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(255,60,60,0.25);border:1px solid rgba(255,80,80,0.4)"></div>Obstacle</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--accent);border-radius:50%"></div>Agent</div>
+        </div>
+      </div>
+
+      <!-- CONTROLS PANEL -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="dot" style="background:var(--accent3);box-shadow:0 0 8px var(--accent3)"></div>
+          <span class="panel-title">Controls</span>
+        </div>
+        <div class="panel-body">
+          <div class="controls">
+
+            <!-- Method select -->
+            <div class="control-row">
+              <span class="control-label">Algorithm</span>
+              <div class="method-tabs">
+                <button class="tab-btn active-mc" id="btnMC" onclick="selectMethod('mc')">Monte Carlo</button>
+                <button class="tab-btn" id="btnTD" onclick="selectMethod('td')">TD(0)</button>
+                <button class="tab-btn" id="btnBoth" onclick="selectMethod('both')">Both</button>
+              </div>
+            </div>
+
+            <!-- Episodes -->
+            <div class="control-row">
+              <span class="control-label">Training Episodes</span>
+              <div class="episode-row">
+                <input class="ep-slider" type="range" min="100" max="2000" step="100" value="500"
+                  id="epSlider" oninput="document.getElementById('epVal').textContent=this.value" />
+                <span class="ep-val" id="epVal">500</span>
+              </div>
+            </div>
+
+            <!-- Animation speed -->
+            <div class="control-row">
+              <span class="control-label">Animation Speed</span>
+              <div class="speed-row">
+                <span class="speed-label">Delay:</span>
+                <div class="speed-btns">
+                  <button class="speed-btn" onclick="setSpeed(600)">Slow</button>
+                  <button class="speed-btn active" onclick="setSpeed(350)">Normal</button>
+                  <button class="speed-btn" onclick="setSpeed(120)">Fast</button>
+                  <button class="speed-btn" onclick="setSpeed(30)">Turbo</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Status bar -->
+            <div class="status-bar">
+              <div class="status-dot" id="statusDot"></div>
+              <span id="statusText">Ready — configure and click Train</span>
+            </div>
+
+            <div class="divider"></div>
+
+            <!-- Train button -->
+            <button class="btn-primary" id="btnTrain" onclick="startTraining()">
+              ▶ Train Agent
+            </button>
+
+            <!-- Animate button -->
+            <button class="btn-animate" id="btnAnimate" disabled onclick="animatePath()">
+              ◈ Animate Path
+            </button>
+
+            <!-- Save plots button -->
+            <button class="btn-save" id="btnSave" disabled onclick="savePlots()">
+              ↓ Save Plots to Project Folder
+            </button>
+
+            <div class="save-path" id="savePath">
+              C:\Users\Muneeb\Desktop\RLSEMPROJECTUPDATED
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT COLUMN -->
+    <div class="right-col">
+
+      <!-- STATS ROW -->
+      <div class="panel" id="statsPanel">
+        <div class="panel-header">
+          <div class="dot" style="background:var(--accent2);box-shadow:0 0 8px var(--accent2)"></div>
+          <span class="panel-title">Training Results</span>
+        </div>
+        <div class="panel-body">
+          <div id="statsContent" style="color:var(--text3); font-family:var(--mono); font-size:12px; text-align:center; padding:1rem 0;">
+            Train an agent to see statistics
+          </div>
+        </div>
+      </div>
+
+      <!-- CHARTS PANEL -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="dot" style="background:var(--accent);box-shadow:0 0 8px var(--accent)"></div>
+          <span class="panel-title">Learning Curves</span>
+        </div>
+        <div class="chart-tabs">
+          <button class="chart-tab active" onclick="switchChart('rewards')">Rewards</button>
+          <button class="chart-tab" onclick="switchChart('steps')">Steps</button>
+        </div>
+        <div class="chart-area">
+          <canvas id="mainChart"></canvas>
+        </div>
+      </div>
+
+      <!-- POLICY PANELS -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="dot" style="background:var(--accent3);box-shadow:0 0 8px var(--accent3)"></div>
+          <span class="panel-title">Learned Policies</span>
+        </div>
+        <div class="heatmap-wrap">
+          <div class="heatmap-side">
+            <div class="heatmap-title">
+              <div class="heatmap-dot" style="background:var(--mc-color)"></div>
+              Monte Carlo
+            </div>
+            <div class="mini-maze" id="miniMazeMC"></div>
+          </div>
+          <div class="heatmap-side">
+            <div class="heatmap-title">
+              <div class="heatmap-dot" style="background:var(--td-color)"></div>
+              TD(0) Control
+            </div>
+            <div class="mini-maze" id="miniMazeTD"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- NOTIFICATION -->
+<div class="notif" id="notif"></div>
+
+<!-- CHART.JS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+
+<script>
+// ============================================================
+// CONFIG
+// ============================================================
+const API = 'http://localhost:5000/api';
+const OBSTACLES = [[1,1],[2,2],[3,1],[1,3]];
+const START = [0,0];
+const GOAL = [4,4];
+const ACTION_ARROWS = ['↑','↓','←','→'];
+const CELL_SIZE = 76; // px (+ gap 4px)
+const CELL_STEP = 80; // cell + gap
+
+let selectedMethod = 'mc';
+let animSpeed = 350;
+let mcData = null, tdData = null;
+let currentChart = 'rewards';
+let chartInstance = null;
+let isAnimating = false;
+
+// ============================================================
+// INIT MAZE
+// ============================================================
+function initMaze() {
+  const grid = document.getElementById('mazeGrid');
+  grid.innerHTML = '';
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.id = `cell-${r}-${c}`;
+
+      if (isObstacle(r,c)) {
+        cell.classList.add('obstacle');
+        cell.innerHTML = `<span class="cell-label" style="font-size:18px;opacity:0.4;">✕</span>`;
+      } else if (r===START[0]&&c===START[1]) {
+        cell.classList.add('start');
+        cell.innerHTML = `<span class="cell-label">S</span><span class="coord">${r},${c}</span>`;
+      } else if (r===GOAL[0]&&c===GOAL[1]) {
+        cell.classList.add('goal');
+        cell.innerHTML = `<span class="cell-label" style="color:var(--accent3)">G</span>`;
+      } else {
+        cell.innerHTML = `<span class="coord">${r},${c}</span>`;
+      }
+      grid.appendChild(cell);
+    }
+  }
+  initMiniMazes();
+}
+
+function isObstacle(r,c) {
+  return OBSTACLES.some(o=>o[0]===r&&o[1]===c);
+}
+
+function initMiniMazes() {
+  ['miniMazeMC','miniMazeTD'].forEach(id=>{
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    for (let r=0;r<5;r++) for (let c=0;c<5;c++) {
+      const cell = document.createElement('div');
+      cell.className = 'mini-cell';
+      cell.id = `${id}-${r}-${c}`;
+      if (isObstacle(r,c)) {
+        cell.classList.add('mini-obstacle');
+        cell.innerHTML = '<span style="font-size:10px;opacity:0.4">✕</span>';
+      } else if (r===GOAL[0]&&c===GOAL[1]) {
+        cell.classList.add('mini-goal');
+        cell.innerHTML = '<span style="font-size:10px;color:var(--accent3)">G</span>';
+      } else if (r===START[0]&&c===START[1]) {
+        cell.classList.add('mini-start');
+        cell.innerHTML = '<span style="font-size:10px;color:var(--mc-color)">S</span>';
+      }
+      el.appendChild(cell);
+    }
+  });
+}
+
+// ============================================================
+// METHOD SELECTION
+// ============================================================
+function selectMethod(m) {
+  selectedMethod = m;
+  ['btnMC','btnTD','btnBoth'].forEach(id=>document.getElementById(id).className='tab-btn');
+  if (m==='mc') document.getElementById('btnMC').classList.add('active-mc');
+  else if (m==='td') document.getElementById('btnTD').classList.add('active-td');
+  else document.getElementById('btnBoth').classList.add('active-both');
+}
+
+function setSpeed(ms) {
+  animSpeed = ms;
+  document.querySelectorAll('.speed-btn').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+}
+
+// ============================================================
+// TRAINING
+// ============================================================
+async function startTraining() {
+  const episodes = parseInt(document.getElementById('epSlider').value);
+  setStatus('loading','Training...');
+  document.getElementById('btnTrain').disabled = true;
+  document.getElementById('btnAnimate').disabled = true;
+  document.getElementById('btnSave').disabled = true;
+  showLoading(true, 'Training agent...');
+
+  // Reset
+  mcData = null; tdData = null;
+
+  try {
+    if (selectedMethod === 'mc' || selectedMethod === 'both') {
+      showLoading(true, 'Running Monte Carlo...');
+      const r = await fetch(`${API}/train`, {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ method:'mc', episodes })
+      });
+      mcData = await r.json();
+    }
+    if (selectedMethod === 'td' || selectedMethod === 'both') {
+      showLoading(true, 'Running TD(0)...');
+      const r = await fetch(`${API}/train`, {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ method:'td', episodes })
+      });
+      tdData = await r.json();
+    }
+
+    showLoading(false);
+    setStatus('done','Training complete!');
+    document.getElementById('btnAnimate').disabled = false;
+    document.getElementById('btnSave').disabled = false;
+
+    renderStats();
+    renderChart();
+    renderPolicies();
+    // Draw optimal path cells
+    drawPathOnMaze(mcData ? mcData.path : tdData.path);
+
+  } catch(e) {
+    showLoading(false);
+    setStatus('idle', 'Error: Is the backend running? (python app.py)');
+    notify('Cannot connect to backend. Run: python app.py', 'error');
+  }
+  document.getElementById('btnTrain').disabled = false;
+}
+
+// ============================================================
+// STATS
+// ============================================================
+function renderStats() {
+  const d = mcData || tdData;
+  const s = d.stats;
+
+  let html = '';
+  if (mcData && tdData) {
+    html = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+        <div style="text-align:center;padding:8px;background:rgba(91,111,255,0.06);border-radius:8px;border:1px solid rgba(91,111,255,0.2)">
+          <div style="font-size:9px;letter-spacing:2px;color:var(--text3);font-family:var(--mono);text-transform:uppercase;margin-bottom:6px">Monte Carlo</div>
+          <div style="font-size:13px;color:var(--mc-color);font-family:var(--mono)">Reward: ${mcData.stats.avg_reward}</div>
+          <div style="font-size:11px;color:var(--text2);font-family:var(--mono)">Steps: ${mcData.stats.avg_steps}</div>
+          <div style="font-size:11px;color:var(--text3);font-family:var(--mono)">Conv: ep.${mcData.stats.convergence_episode}</div>
+        </div>
+        <div style="text-align:center;padding:8px;background:rgba(255,91,138,0.06);border-radius:8px;border:1px solid rgba(255,91,138,0.2)">
+          <div style="font-size:9px;letter-spacing:2px;color:var(--text3);font-family:var(--mono);text-transform:uppercase;margin-bottom:6px">TD(0)</div>
+          <div style="font-size:13px;color:var(--td-color);font-family:var(--mono)">Reward: ${tdData.stats.avg_reward}</div>
+          <div style="font-size:11px;color:var(--text2);font-family:var(--mono)">Steps: ${tdData.stats.avg_steps}</div>
+          <div style="font-size:11px;color:var(--text3);font-family:var(--mono)">Conv: ep.${tdData.stats.convergence_episode}</div>
+        </div>
+      </div>`;
+  } else {
+    const color = mcData ? 'var(--mc-color)' : 'var(--td-color)';
+    html = `<div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Avg Reward</div>
+        <div class="stat-val" style="color:${color}">${s.avg_reward}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Avg Steps</div>
+        <div class="stat-val green">${s.avg_steps}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Conv. Ep.</div>
+        <div class="stat-val pink">${s.convergence_episode}</div>
+      </div>
+    </div>`;
+  }
+  document.getElementById('statsContent').innerHTML = html;
+}
+
+// ============================================================
+// CHART
+// ============================================================
+function renderChart() {
+  const chartEl = document.getElementById('mainChart');
+  if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+
+  const datasets = [];
+  const key = currentChart === 'rewards' ? 'rewards' : 'steps';
+
+  if (mcData) {
+    datasets.push({
+      label: 'Monte Carlo',
+      data: mcData[key].map((v,i)=>({x:i+1,y:parseFloat(v.toFixed(2))})),
+      borderColor: 'rgba(91,111,255,1)',
+      backgroundColor: 'rgba(91,111,255,0.08)',
+      borderWidth: 2.5,
+      pointRadius: 0,
+      tension: 0.3,
+      fill: true,
+      borderDash: []
+    });
+  }
+  if (tdData) {
+    datasets.push({
+      label: 'TD(0)',
+      data: tdData[key].map((v,i)=>({x:i+1,y:parseFloat(v.toFixed(2))})),
+      borderColor: 'rgba(255,91,138,1)',
+      backgroundColor: 'rgba(255,91,138,0.0)',
+      borderWidth: 2.5,
+      pointRadius: 0,
+      tension: 0.3,
+      fill: false,
+      borderDash: [6, 3]
+    });
+  }
+
+  chartInstance = new Chart(chartEl, {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 600 },
+      plugins: {
+        legend: { labels: { color:'rgba(136,144,181,0.9)', font:{size:11,family:'Space Mono'}, boxWidth:12 } }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          ticks: { color:'rgba(74,82,128,0.8)', maxTicksLimit:6, font:{size:10,family:'Space Mono'} },
+          grid: { color:'rgba(100,120,255,0.06)' },
+          title: { display:true, text:'Episode', color:'rgba(74,82,128,0.8)', font:{size:10} }
+        },
+        y: {
+          ticks: { color:'rgba(74,82,128,0.8)', maxTicksLimit:6, font:{size:10,family:'Space Mono'} },
+          grid: { color:'rgba(100,120,255,0.06)' },
+          title: { display:true, text: currentChart==='rewards'?'Reward':'Steps', color:'rgba(74,82,128,0.8)', font:{size:10} }
+        }
+      }
+    }
+  });
+}
+
+function switchChart(type) {
+  currentChart = type;
+  document.querySelectorAll('.chart-tab').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+  if (mcData || tdData) renderChart();
+}
+
+// ============================================================
+// POLICIES
+// ============================================================
+function renderPolicies() {
+  const pairs = [
+    ['miniMazeMC', mcData ? mcData.policy : null, mcData ? mcData.value_fn : null],
+    ['miniMazeTD', tdData ? tdData.policy : null, tdData ? tdData.value_fn : null]
+  ];
+
+  pairs.forEach(([id, policy, vfn])=>{
+    if (!policy) return;
+    for (let r=0;r<5;r++) for (let c=0;c<5;c++) {
+      const cell = document.getElementById(`${id}-${r}-${c}`);
+      if (!cell || isObstacle(r,c) || (r===GOAL[0]&&c===GOAL[1])) continue;
+      const key = `${r},${c}`;
+      const arrow = policy[key] !== undefined ? ACTION_ARROWS[policy[key]] : '';
+      const val = vfn && vfn[key] !== null && vfn[key] !== undefined
+        ? parseFloat(vfn[key]).toFixed(1) : '';
+
+      // Color intensity based on value
+      let bg = '';
+      if (vfn && vfn[key] !== null && vfn[key] !== undefined) {
+        const v = parseFloat(vfn[key]);
+        const norm = Math.max(0, Math.min(1, (v + 10) / 20));
+        bg = `background: rgba(91,111,255,${(norm * 0.25).toFixed(2)});`;
+      }
+
+      if (r===START[0]&&c===START[1]) {
+        cell.innerHTML = `<span class="mini-arrow" style="font-size:14px">${arrow}</span>`;
+        cell.setAttribute('style', bg);
+        cell.classList.add('mini-start');
+      } else {
+        cell.innerHTML = `<span class="mini-arrow" style="font-size:14px">${arrow}</span>`;
+        if (bg) cell.setAttribute('style', bg);
+      }
+    }
+  });
+}
+
+// ============================================================
+// PATH ON MAZE
+// ============================================================
+function drawPathOnMaze(path) {
+  // Reset all cells
+  for (let r=0;r<5;r++) for (let c=0;c<5;c++) {
+    const cell = document.getElementById(`cell-${r}-${c}`);
+    cell.classList.remove('on-path','path-visited');
+    // Remove trail dots
+    cell.querySelectorAll('.trail-dot').forEach(d=>d.remove());
+  }
+  if (!path) return;
+  path.forEach(([r,c],i)=>{
+    if (isObstacle(r,c)||(r===GOAL[0]&&c===GOAL[1])) return;
+    const cell = document.getElementById(`cell-${r}-${c}`);
+    if (i>0) {
+      cell.classList.add('on-path');
+      const dot = document.createElement('div');
+      dot.className = 'trail-dot';
+      dot.style.opacity = '0.4';
+      cell.appendChild(dot);
+    }
+  });
+}
+
+// ============================================================
+// AGENT ANIMATION
+// ============================================================
+function getCellOffset(r, c) {
+  const cell = document.getElementById(`cell-${r}-${c}`);
+  if (!cell) return {top:0,left:0};
+  const grid = document.getElementById('mazeGrid');
+  const gRect = grid.getBoundingClientRect();
+  const cRect = cell.getBoundingClientRect();
+  return {
+    top: cRect.top - gRect.top + (CELL_SIZE - 36) / 2,
+    left: cRect.left - gRect.left + (CELL_SIZE - 36) / 2
+  };
+}
+
+async function animatePath() {
+  if (isAnimating) return;
+  const path = mcData ? mcData.path : tdData ? tdData.path : null;
+  if (!path || path.length === 0) { notify('No path to animate. Train first!','error'); return; }
+
+  isAnimating = true;
+  document.getElementById('btnAnimate').disabled = true;
+  document.getElementById('btnTrain').disabled = true;
+  setStatus('animating','Animating optimal path...');
+
+  // Remove existing agent
+  const existingAgent = document.querySelector('.agent');
+  if (existingAgent) existingAgent.remove();
+
+  // Create agent
+  const grid = document.getElementById('mazeGrid');
+  const agent = document.createElement('div');
+  agent.className = 'agent';
+  agent.innerHTML = '🤖';
+  grid.style.position = 'relative';
+  grid.appendChild(agent);
+
+  // Reset trail
+  for (let r=0;r<5;r++) for(let c=0;c<5;c++) {
+    document.getElementById(`cell-${r}-${c}`).querySelectorAll('.trail-dot').forEach(d=>d.remove());
+  }
+
+  document.getElementById('stepTotal').textContent = path.length - 1;
+
+  // Move agent along path
+  for (let i = 0; i < path.length; i++) {
+    const [r,c] = path[i];
+    const pos = getCellOffset(r,c);
+    agent.style.top = pos.top + 'px';
+    agent.style.left = pos.left + 'px';
+    document.getElementById('stepNum').textContent = i;
+
+    // Light up current cell
+    const cell = document.getElementById(`cell-${r}-${c}`);
+    if (!isObstacle(r,c) && !(r===GOAL[0]&&c===GOAL[1]) && i > 0) {
+      const dot = document.createElement('div');
+      dot.className = 'trail-dot';
+      dot.style.background = 'rgba(91,111,255,0.7)';
+      cell.appendChild(dot);
+    }
+
+    // Goal reached
+    if (r===GOAL[0]&&c===GOAL[1]) {
+      agent.style.background = 'var(--accent3)';
+      agent.style.boxShadow = '0 0 20px var(--accent3), 0 0 40px rgba(91,255,203,0.4)';
+      await sleep(600);
+      notify(`Goal reached in ${path.length - 1} steps! 🎉`, 'success');
+      break;
+    }
+
+    await sleep(animSpeed);
+  }
+
+  isAnimating = false;
+  document.getElementById('btnAnimate').disabled = false;
+  document.getElementById('btnTrain').disabled = false;
+  setStatus('done', 'Animation complete!');
+}
+
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+// ============================================================
+// SAVE PLOTS
+// ============================================================
+async function savePlots() {
+  if (!mcData && !tdData) { notify('Train first!','error'); return; }
+  setStatus('loading','Saving plots...');
+  document.getElementById('btnSave').disabled = true;
+
+  const payload = {
+    rewards_mc: mcData ? mcData.rewards : [],
+    steps_mc: mcData ? mcData.steps : [],
+    rewards_td: tdData ? tdData.rewards : [],
+    steps_td: tdData ? tdData.steps : [],
+    policy_mc: mcData ? mcData.policy : {},
+    policy_td: tdData ? tdData.policy : {},
+    value_mc: mcData ? mcData.value_fn : {},
+    value_td: tdData ? tdData.value_fn : {},
+    save_dir: 'C:\\Users\\Muneeb\\Desktop\\RLSEMPROJECTUPDATED'
+  };
+
+  try {
+    const r = await fetch(`${API}/save_plots`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await r.json();
+    if (data.success) {
+      notify(`5 plots saved to:\n${data.saved_to}`, 'success');
+      setStatus('done', `Plots saved → ${data.saved_to}`);
+    } else {
+      notify('Save failed: ' + data.error, 'error');
+      setStatus('idle', 'Save failed: ' + data.error);
+    }
+  } catch(e) {
+    notify('Backend error. Run: python app.py','error');
+    setStatus('idle', 'Backend not reachable');
+  }
+
+  document.getElementById('btnSave').disabled = false;
+}
+
+// ============================================================
+// UI HELPERS
+// ============================================================
+function setStatus(state, msg) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot';
+  if (state==='loading') dot.classList.add('loading');
+  else if (state==='done') dot.classList.add('done');
+  else if (state==='animating') dot.classList.add('animating');
+  document.getElementById('statusText').textContent = msg;
+}
+
+function showLoading(show, msg='') {
+  const ov = document.getElementById('loadingOverlay');
+  if (show) {
+    ov.classList.add('show');
+    document.getElementById('loadingText').textContent = msg;
+  } else {
+    ov.classList.remove('show');
+  }
+}
+
+let notifTimeout;
+function notify(msg, type='') {
+  const n = document.getElementById('notif');
+  n.textContent = msg;
+  n.className = 'notif show ' + type;
+  clearTimeout(notifTimeout);
+  notifTimeout = setTimeout(()=>n.classList.remove('show'), 4000);
+}
+
+// ============================================================
+// STARTUP
+// ============================================================
+initMaze();
+setStatus('idle','Ready — configure settings and click Train');
+</script>
+</body>
+</html>
